@@ -51,11 +51,11 @@ bench() {  # $1 label, $2 port, $3 model id
 }
 
 startB() {  # $1 label, $2 vram, $3 ram, $4 chunk, $5 draft, $6 ctx
-  python3 - "$W/cfgB.json" "$SQ64" <<'PY'
+  python3 - "$W/cfgB.json" "$W" <<'PY'
 import json, sys
-f, sq = sys.argv[1], sys.argv[2]
+f, w = sys.argv[1], sys.argv[2]
 d = json.load(open(f))
-d["tokenizer"] = "/home/sedanrobot2/strata-thor-work/hy4-tok2"
+d["tokenizer"] = f"{w}/hy4-tok2"          # the DeepSeek guard reads the "pre" marker in tokenizer.json
 PY
   python3 - "$W/cfgB.json" "$SQ64" "$2" "$3" "$4" "$5" "$6" <<'PY'
 import json, sys
