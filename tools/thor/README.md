@@ -118,13 +118,21 @@ reports `source: cgroup` and stops pinning; and the slice that overshoots is the
 
 ## 6. Layer C — the code fix
 
-`tools/thor/unified-memory-pool.patch` (2 hunks, syntax-checked against the CUDA headers):
+`tools/thor/unified-memory-pool.patch` (applied on the branch `fix/unified-memory-pool`; checked with
+the project's own checks, see below):
 
-* `terminal/setup.py` — `is_gb10()` also accepts arch `110`, so a Thor gets the unified-memory
-  settings (`--mmap-experts`, Spark hints) instead of the discrete-GPU ones.
+* `terminal/setup.py` — a new `is_thor()`: an arm64-Linux NVIDIA with `uma` and arch `110`. It is
+  deliberately **not** folded into `is_gb10()` - the terminal's own test
+  (`test_the_spark_settings_are_for_the_gb10_only`) says the Spark's perf hints (`--prefill
+  auto:32768`, `--mtp-q4 all`, `--mtp-hnorm stream`) are measured on the GB10 and must not be handed
+  to another part. The Thor gets the memory rule only.
+* `terminal/strata_control/setup_config.py` — the mapped-experts branch is now
+  `elif is_gb10(gpu) or is_thor(gpu)`, with the Spark-only hints nested under `is_gb10`.
 * `engine/src/program/generate.cpp` — the UMA expert-cache sizing is compiled for integrated CUDA too
   (`up.integrated` gates it, so a discrete card is untouched); `STRATA_UMA_RESERVE_GIB=N` then means
   "leave N GiB of the pool for the other tenant".
+* `terminal/tests/terminal/test_setup_arm64.py` — a test for the Thor case (arch 110: `is_thor` yes,
+  `is_gb10` no, discrete card claiming 110 no).
 
 Still open upstream: an explicit `--ple-io ram` should degrade to a reclaimable mapping when the guard
 says the pool is short; one budget across PLE lock + expert cache + KV/page-cache
@@ -165,4 +173,28 @@ tools/thor/package-hy4.sh build-hy4-thor out/thor  # -> 0.1.67-linux-aarch64-cud
 | `split_cores.sh`, `coexist_speed.sh`, `sweep_budgets.sh` | target | the core-split and expert-budget sweeps |
 | `soak_coexist.sh`, `soak_burst.sh` | target | mixed load, samples MemAvailable, diffs the kernel log, PASS/FAIL |
 | `root-protect-thor.sh`, `serve-in-slice.sh` | target (root) | watermarks + zram + one slice per tenant |
+
+## 9. What the checks on the merged tree said (2026-11-29)
+
+Merged `Niko1221/Strata@main` (release prep 0.1.71) into this fork and ran the project's own fast
+checks (`python tools/check`) on this aarch64 box:
+
+* `py-tests` (the whole `terminal/tests` suite): **4807 passed, 97 skipped, 6 failed** - and all 6
+  fail identically on a clean `upstream/main` worktree (`test_backend_mixed_pc.py` x5,
+  `test_drafting_pack_fallback.py` x1), so they are host/environment, not the fix.
+* targeted terminal tests around the change: **283 passed** (`test_setup_arm64`,
+  `test_linux_aarch64`, `test_oomd_room_ple`, `test_drafting_tuned`, `test_unsloth_all_tiers`,
+  `test_inkling_fit`, `test_launch_precedence_0213`, `test_fix*_tui_0216`).
+* `cmake-cpu`: the preset needs `ninja` (missing here) and, on aarch64 gcc 11,
+  `-march=armv8.2-a+dotprod+fp16+i8mm` for `vdotq_s32` - the same flag the Thor hy4 build needed.
+  With both: configured, **420/420 built, CTest rc=0** (4 GPU/expert tests skipped as designed).
+* `generate.cpp` is not part of the CPU preset, so the C++ hunk was checked by compiling the file on
+  its own with the CUDA headers, patched vs unpatched: **identical diagnostics**, nothing new at the
+  changed block.
+* `snapshot` (the config golden files, including `dgx_spark`) needs Node 24 - not run here.
+
+And the check that changed the fix: upstream's `test_the_spark_settings_are_for_the_gb10_only` asserts
+`is_gb10({arch: "110"})` is **false** ("not measured"). So the first version of the patch (widening
+`is_gb10`) was wrong-shaped - it passed the Thor the Spark's perf tuning too. The current version adds
+`is_thor()` and shares only the mapped-experts rule.
 | `spec.sh`, `package-hy4.sh`, `deploy-thor.sh` | target / build host | machine snapshot; hy4 packaging and deploy |

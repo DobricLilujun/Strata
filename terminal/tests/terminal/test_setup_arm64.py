@@ -43,7 +43,7 @@ class UnifiedMemoryCard(unittest.TestCase):
         gb10 = {"uma": True, "arch": "121", "name": "NVIDIA GB10"}
         with mock.patch.object(setup, "is_arm64", return_value=True), mock.patch.object(setup.sys, "platform", "linux"):
             self.assertTrue(setup.is_gb10(gb10))
-            self.assertFalse(setup.is_gb10({**gb10, "arch": "110"}))               # another unified-memory NVIDIA part: not measured
+            self.assertFalse(setup.is_gb10({**gb10, "arch": "110"}))               # a Thor is not a Spark: it gets the memory rule only (is_thor)
             self.assertFalse(setup.is_gb10({"uma": False, "arch": "121"}))
             self.assertFalse(setup.is_gb10({"arch": "121"}))
         with mock.patch.object(setup, "is_arm64", return_value=False):
@@ -52,6 +52,21 @@ class UnifiedMemoryCard(unittest.TestCase):
 
     def test_a_normal_x86_card_is_never_a_gb10(self):
         self.assertFalse(setup.is_gb10({"arch": "121", "vram_gb": 32.0, "name": "a discrete card"}))
+
+    def test_a_thor_is_unified_memory_but_not_a_spark(self):
+        """The Jetson AGX Thor shares its RAM with the GPU like the Spark does (nvidia-smi: memory.total [N/A]), so it needs the mapped-experts
+        rule, but it is not the part the Spark's perf settings were measured on. Measured on a 122.8 GiB Thor: 51 GiB of pinned expert arena
+        beside a 36.66 GiB auto cache in the same pool, 5 GiB mapped; the next engine there died with NVRM NV_ERR_NO_MEMORY."""
+        thor = {"uma": True, "arch": "110", "name": "NVIDIA Thor"}
+        with mock.patch.object(setup, "is_arm64", return_value=True), mock.patch.object(setup.sys, "platform", "linux"):
+            self.assertTrue(setup.is_thor(thor))
+            self.assertFalse(setup.is_thor({**thor, "arch": "121"}))                 # that is a Spark
+            self.assertFalse(setup.is_thor({"uma": False, "arch": "110"}))           # a discrete card claiming the same arch
+            self.assertFalse(setup.is_thor({"arch": "110"}))
+            self.assertFalse(setup.is_gb10(thor))                                     # the Spark hints stay on the Spark
+        with mock.patch.object(setup, "is_arm64", return_value=False):
+            self.assertFalse(setup.is_thor(thor))
+        self.assertFalse(setup.is_thor(None))
 
     def test_a_normal_card_is_unchanged(self):
         with mock.patch.object(setup, "out", return_value="0, NVIDIA GeForce RTX 5070, 12227, 12.0, 580.1\n"):

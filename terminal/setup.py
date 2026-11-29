@@ -1876,8 +1876,18 @@ def is_arm64() -> bool:
 
 def is_gb10(g) -> bool:
     """A DGX Spark's GPU: the GB10 (compute capability 12.1), on arm64 Linux, with the CPU's memory as its own. The part the Spark settings
-    below were measured on (docs/DGX_SPARK_LINUX.md); any other unified-memory NVIDIA GPU gets the ordinary settings."""
+    below were measured on (docs/DGX_SPARK_LINUX.md); any other unified-memory NVIDIA GPU gets the ordinary settings - except the memory
+    rule, which the Jetson AGX Thor needs too (is_thor)."""
     return isinstance(g, dict) and bool(g.get("uma")) and str(g.get("arch")) == "121" and is_arm64() and sys.platform.startswith("linux")
+
+
+def is_thor(g) -> bool:
+    """A Jetson AGX Thor's GPU (compute capability 11.0) on arm64 Linux: like the GB10, its "VRAM" IS the system RAM (nvidia-smi gives
+    memory.total as [N/A] on both), but it is not the part the Spark settings were measured on, so it gets the memory rule only.
+    Measured on a 122.8 GiB Thor with Qwen3.8-Flash-Next IQ3_S, 2026-11-28: with the discrete-card settings one serve pinned 51 GiB of
+    expert arena in RAM beside a 36.66 GiB auto expert cache in the SAME pool (5 GiB with --mmap-experts), and the next engine to start on
+    that machine failed inside the driver - NVRM: Out of memory [NV_ERR_NO_MEMORY] _memdescAllocInternal, with no OOM kill anywhere."""
+    return isinstance(g, dict) and bool(g.get("uma")) and str(g.get("arch")) == "110" and is_arm64() and sys.platform.startswith("linux")
 
 
 def cpu_floor(avx2: bool) -> str:

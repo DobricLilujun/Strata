@@ -9113,12 +9113,17 @@ int main(int argc, char** argv) {
             }
         }
 #endif
-#if defined(STRATA_USE_HIP) && !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
         {   // An integrated GPU's "free VRAM" is system RAM (the BIOS carve-out plus the GTT pool, nearly all of the RAM when the kernel was told
             // ttm.pages_limit), and the cache copies experts into that same RAM on top of the arena: sized from the pool alone it can ask for
             // more than the OS has left, and the OOM killer takes the engine or the desktop.  So the AUTO size counts that RAM once: the
             // cache gets at most what the OS reports available less a reserve for the desktop (include/strata/core/uma_cache.hpp).
             // A recommendation: --expert-cache N is kept as asked, STRATA_UMA_RESERVE_GIB=0 gives the old sizing.
+            //   0.1.69 note: this used to be compiled for HIP only.  It is the same arithmetic for an integrated NVIDIA part - the DGX Spark
+            // (GB10, cc 12.1) and the Jetson AGX Thor (cc 11.0) both put every GPU byte in the system's LPDDR: on a Thor an auto cache took
+            // 36.66 GiB of a 122.8 GiB pool at 262K context, and the next engine on that machine (another serve, vLLM) died in the driver
+            // with NVRM NV_ERR_NO_MEMORY (_memdescAllocInternal).  `up.integrated` is what gates the sizing, so a discrete CUDA card is
+            // untouched; STRATA_UMA_RESERVE_GIB=N now also says "leave N GiB of the pool for the other tenant".
             cudaDeviceProp up{};
             int ud = 0;
             strata::core::detail::HostMemory uh{};
