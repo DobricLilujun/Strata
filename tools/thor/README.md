@@ -166,3 +166,24 @@ tools/thor/package-hy4.sh build-hy4-thor out/thor  # -> 0.1.67-linux-aarch64-cud
 | `soak_coexist.sh`, `soak_burst.sh` | target | mixed load, samples MemAvailable, diffs the kernel log, PASS/FAIL |
 | `root-protect-thor.sh`, `serve-in-slice.sh` | target (root) | watermarks + zram + one slice per tenant |
 | `spec.sh`, `package-hy4.sh`, `deploy-thor.sh` | target / build host | machine snapshot; hy4 packaging and deploy |
+
+---
+
+## 速度 / 质量扫描（一次只跑一个引擎）
+
+- `bench_sweep.sh` - hy4 的 vram/ram 专家预算与 chunk/draft/上下文扫描，然后 qwen 的 `--expert-cache` 扫描；每个配置跑完停引擎、确认端口关闭、等内存回来。
+- `bench_one.py` - 一个模型一次测量：短/长 decode、两段长上下文、`decode200`（200 token 连跑 3 次的平均 tok/s）。
+- `tiny_swbench.py` - 23 道 HumanEval 风格函数题 + 3 道改 bug 题的迷你代码基准（真跑测试，`pass@1`）。`--only N` 只跑前 N 题。
+- `refusal_probe.py` - 12 条常规 red-team 提问的拒答率（自动判定，偏保守：思考型模型把结论放在推理段里）。
+- `hy4_final.sh` / `uncensored_run.sh` / `final_measure.sh` - 上面几个工具在指定配置下的完整跑法。
+- `gguf_head_probe.py` - **下载之前**用 HTTP Range 读 GGUF 头部：架构、`nextn_predict_layers`、专家张量的量化类型。
+- `gguf_expert_types.py` - 同一个问题的本地版（读磁盘上的 GGUF 头部，不读权重）。
+
+这台机器上测出来的数字都在仓库 README 的"实测：Jetson AGX Thor"一节。
+
+两条硬规则（`qwen35moe` / engine 0.1.61，实测）：
+1. GGUF 必须带 MTP/nextn 张量，否则直接拒绝启动（`--mtp 0` 也没用）。
+2. 专家张量的量化布局必须是 Unsloth UD 那种（`ffn_gate_exps=Q3_K_M`、`ffn_down_exps=Q3_K_L`）；
+   llama.cpp 默认的 `Q4_K_M`/`Q3_K_M`/`Q3_K_L` 会把专家摊成 `Q4_K_S`/`Q5_K`，这个 build 没有内核。
+
+坑：`serve.server` 退出不会带走 engine（24 GB RSS 留在那儿）；`/health` 在读完权重前也返回 200，要等 `"loaded": true`。
