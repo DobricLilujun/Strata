@@ -124,3 +124,6 @@ node_modules/
 /build-vision-spark/
 /terminal/.venv-build/
 /.venv-build/
+
+# local build output of tools/thor/package-hy4.sh etc.
+out/

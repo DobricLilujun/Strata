@@ -1,0 +1,128 @@
+# Strata container image for arm64 (NVIDIA GB10 / DGX Spark): the same layout as Dockerfile, for a linux-aarch64 engine package.
+#
+#   one image = the Terminal (bundled CPython 3.12 + strata_cli / strata_control / serve, built exactly as the release archive for linux-aarch64)
+#             + one linux-aarch64 CUDA engine package (made on the Spark by tools/packaging/build_cuda_linux_aarch64.sh,
+#               or the package the host's `strata update` keeps in ~/.local/share/strata/components/engine/) + the entrypoint
+#
+# Build it with docker/build-arm64.sh (it assembles the build context the same way build.sh does):
+#
+#   tools/docker/build-arm64.sh --engine ~/.local/share/strata/components/engine/0.1.55-linux-aarch64-cuda-cuda13 --tag strata:spark
+#
+# Plain `docker build` also works when the context folder has this layout (build-arm64.sh makes it):
+#   terminal-src/   the files package_terminal.py needs (tools/packaging/, strata_cli/, strata_control/, serve/, ...)
+#   engine/         one engine package exactly as package_engine.py wrote it (engine-component.json inside)
+#   shapes/         optional shape engines (may be empty)
+#   docker/         entrypoint.sh, strata-wrapper.sh, healthcheck.sh
+#
+# GPU memory cap (GB10: the GPU's memory and the RAM are the same pool): GPU_MEMORY_LIMIT_MIB sets the engine's hard cap
+# (STRATA_MEMORY_LIMIT_MIB; engine/include/strata/core/conversation_memory.hpp: that many MiB minus what the container uses now).
+# Set it at build time to bake a limit into the image, override it at run time with -e STRATA_MEMORY_LIMIT_MIB=... .
+# Do NOT use `docker run --memory` for this: the engine mmaps the model files and pins tens of GB; docs/DOCKER.md says why.
+#
+# Only legacy-builder-safe features are used (no heredocs, no --mount).
+
+ARG BASE_IMAGE=ubuntu:24.04
+
+# ---- 1. the Terminal: the release archive for linux-aarch64, built here (pinned CPython 3.12 + hash-locked wheels)
+FROM ${BASE_IMAGE} AS terminal
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY terminal-src/ /src/
+# the sources have no .git here (and the image has no git): build-arm64.sh passes the commit they are from; package_terminal.py writes it to COMMIT
+ARG STRATA_COMMIT=
+ENV STRATA_BUILD_COMMIT=${STRATA_COMMIT}
+RUN python3 /src/tools/packaging/package_terminal.py --target linux-aarch64 --out /out --cache /cache \
+ && mkdir -p /opt/strata \
+ && tar -xzf /out/strata-terminal-*-linux-aarch64.tar.gz -C /opt/strata \
+ && mv /opt/strata/strata-terminal-* /opt/strata/terminal \
+ && /opt/strata/terminal/bin/strata --version
+RUN test -f /opt/strata/terminal/third_party/strata-gguf-py/gguf/__init__.py
+
+# ---- 2. the engine package, checked before it is allowed into the image: every file's hash, and every library it imports is
+#         bundled or belongs to the OS / GPU driver (the same check the packager runs)
+FROM ${BASE_IMAGE} AS verify
+COPY --from=terminal /opt/strata/terminal /opt/strata/terminal
+COPY terminal-src/tools/packaging/package_engine.py terminal-src/tools/packaging/binary_deps.py /opt/strata/terminal/packaging/
+COPY engine/ /engine/
+COPY shapes/ /shapes/
+RUN set -e; n=0; for d in /engine/*/; do \
+      [ -d "$d" ] || continue; \
+      echo "== $d"; \
+      /opt/strata/terminal/python/bin/python3 /opt/strata/terminal/packaging/package_engine.py --verify "$d"; \
+      /opt/strata/terminal/python/bin/python3 /opt/strata/terminal/packaging/binary_deps.py "$d"; \
+      n=$((n+1)); \
+    done; [ "$n" -ge 1 ] || { echo "no engine package in the build context (engine/<package>/engine-component.json)"; exit 1; }; \
+    for d in /shapes/*/engine/*/; do \
+      [ -d "$d" ] || continue; \
+      echo "== shape $d"; \
+      /opt/strata/terminal/python/bin/python3 /opt/strata/terminal/packaging/package_engine.py --verify "$d"; \
+      /opt/strata/terminal/python/bin/python3 /opt/strata/terminal/packaging/binary_deps.py "$d"; \
+    done
+
+# ---- 3. the runtime image
+FROM ${BASE_IMAGE}
+ARG STRATA_VERSION=dev
+ARG ENGINE_LABEL=
+ARG GPU_MEMORY_LIMIT_MIB=92160
+ENV DEBIAN_FRONTEND=noninteractive
+
+# system libraries the engine packages leave to the OS (SYSTEM-LIBS.txt), plus tini (PID 1: forwards docker stop, reaps children)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tini ca-certificates libgomp1 libatomic1 libnuma1 zlib1g \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+
+COPY --from=terminal /opt/strata/terminal /opt/strata/terminal
+COPY --from=verify /engine/ /opt/strata/components/engine/
+COPY --from=verify /shapes/ /opt/strata/components/shapes/
+COPY docker/entrypoint.sh docker/healthcheck.sh /opt/strata/
+COPY docker/strata-wrapper.sh /usr/local/bin/strata
+RUN chmod 0755 /opt/strata/entrypoint.sh /opt/strata/healthcheck.sh /usr/local/bin/strata
+
+# Does the dynamic linker find every library of the package inside this image? (the GPU driver's libcuda / libnvidia-* come from the host)
+RUN set -e; \
+    for d in /opt/strata/components/engine/*/ /opt/strata/components/shapes/*/engine/*/; do \
+      [ -d "$d" ] || continue; \
+      miss=$(find "$d" -type f \( -name 'strata*' -o -name '*.so' -o -name '*.so.*' \) ! -name '*.json' ! -name '*.txt' | while read -r f; do \
+               head -c4 "$f" | grep -q ELF || continue; \
+               LD_LIBRARY_PATH="$d" ldd "$f" 2>/dev/null | grep 'not found' | grep -v -E 'libcuda\.so|libnvidia|libnvcuvid' | sed "s|^|$(basename "$f"): |"; \
+             done | sort -u); \
+      if [ -n "$miss" ]; then echo "MISSING LIBRARIES in $d"; echo "$miss"; exit 1; fi; \
+      echo "libraries of $d resolve inside this image"; \
+    done
+
+# Everything that is yours lives in /data: model files, the prepared pack, presets, tuning results, the API key, logs.
+# The model itself stays OUTSIDE the image: mount the folder that holds one model's files and set MODEL_PATH to it (docs/DOCKER.md, "Files you already have").
+# The engine and the Terminal are in the image; updating the image never touches /data.
+ENV STRATA_COMPONENTS_DIR=/opt/strata/components \
+    STRATA_INSTALL_DIR=/data/install \
+    XDG_STATE_HOME=/data/state \
+    XDG_CONFIG_HOME=/data/config \
+    HOME=/data/home \
+    PORT=8080 \
+    LANG=C.UTF-8 PYTHONUNBUFFERED=1 PYTHONNOUSERSITE=1 \
+    STRATA_IN_DOCKER=1 \
+    STRATA_MEMORY_LIMIT_MIB=${GPU_MEMORY_LIMIT_MIB} \
+    NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility
+VOLUME ["/data"]
+EXPOSE 8080
+
+LABEL org.opencontainers.image.title="Strata" \
+      org.opencontainers.image.source="https://github.com/Niko1221/Strata" \
+      org.opencontainers.image.documentation="https://github.com/Niko1221/Strata/blob/main/docs/DOCKER.md" \
+      org.opencontainers.image.description="Strata local LLM server (Terminal + linux-aarch64 CUDA engine package), for the NVIDIA GB10 / DGX Spark" \
+      org.opencontainers.image.version="${STRATA_VERSION}" \
+      org.opencontainers.image.licenses="see LICENSE" \
+      com.strata.flavor="cuda-aarch64" \
+      com.strata.engine="${ENGINE_LABEL}" \
+      com.strata.gpu-memory-limit-mib="${GPU_MEMORY_LIMIT_MIB}"
+
+# The port only opens after the model is prepared and loaded; the start period is long: "starting" is not "unhealthy".
+HEALTHCHECK --interval=30s --timeout=8s --start-period=2h --retries=3 CMD ["/opt/strata/healthcheck.sh"]
+
+# `docker stop` sends SIGTERM to tini, which passes it to the entrypoint; the entrypoint runs `strata launch --stop`
+# (drain, unload, free the GPU memory). Give it time: docker run --stop-timeout 120.
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/strata/entrypoint.sh"]
+CMD ["run"]
