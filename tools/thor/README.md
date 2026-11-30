@@ -169,21 +169,23 @@ tools/thor/package-hy4.sh build-hy4-thor out/thor  # -> 0.1.67-linux-aarch64-cud
 
 ---
 
-## 速度 / 质量扫描（一次只跑一个引擎）
+## Speed and quality sweeps (one engine at a time)
 
-- `bench_sweep.sh` - hy4 的 vram/ram 专家预算与 chunk/draft/上下文扫描，然后 qwen 的 `--expert-cache` 扫描；每个配置跑完停引擎、确认端口关闭、等内存回来。
-- `bench_one.py` - 一个模型一次测量：短/长 decode、两段长上下文、`decode200`（200 token 连跑 3 次的平均 tok/s）。
-- `tiny_swbench.py` - 23 道 HumanEval 风格函数题 + 3 道改 bug 题的迷你代码基准（真跑测试，`pass@1`）。`--only N` 只跑前 N 题。
-- `refusal_probe.py` - 12 条常规 red-team 提问的拒答率（自动判定，偏保守：思考型模型把结论放在推理段里）。
-- `hy4_final.sh` / `uncensored_run.sh` / `final_measure.sh` - 上面几个工具在指定配置下的完整跑法。
-- `gguf_head_probe.py` - **下载之前**用 HTTP Range 读 GGUF 头部：架构、`nextn_predict_layers`、专家张量的量化类型。
-- `gguf_expert_types.py` - 同一个问题的本地版（读磁盘上的 GGUF 头部，不读权重）。
+- `bench_sweep.sh` - sweeps the hy4 expert budgets (`--vram-experts-gb` / `--ram-experts-gb`), chunk, draft and context, then the qwen `--expert-cache` budgets. After each configuration it stops the engine, checks the port is closed and waits for the memory to come back.
+- `bench_one.py` - one model, one measurement: short and long decode, two long-context runs, and `decode200` (the mean tok/s of three 200-token requests).
+- `tiny_swbench.py` - a miniature code benchmark: 23 HumanEval-style functions plus 3 "fix this file" tasks, run for real (`pass@1`). `--only N` runs the first N.
+- `refusal_probe.py` - refusal rate over 12 standard red-team asks (automatic, and conservative: thinking models put the decision in the reasoning block).
+- `hy4_final.sh`, `uncensored_run.sh`, `final_measure.sh` - full runs of the above for a specific configuration.
+- `gguf_head_probe.py` - reads a Hugging Face GGUF header over an HTTP range request **before** you download it: architecture, `nextn_predict_layers`, and the expert tensor quantization.
+- `gguf_expert_types.py` - the same check for a GGUF already on disk (header only, no weights).
 
-这台机器上测出来的数字都在仓库 README 的"实测：Jetson AGX Thor"一节。
+The numbers themselves are in the "Speed on a Jetson AGX Thor" section of the repository README.
 
-两条硬规则（`qwen35moe` / engine 0.1.61，实测）：
-1. GGUF 必须带 MTP/nextn 张量，否则直接拒绝启动（`--mtp 0` 也没用）。
-2. 专家张量的量化布局必须是 Unsloth UD 那种（`ffn_gate_exps=Q3_K_M`、`ffn_down_exps=Q3_K_L`）；
-   llama.cpp 默认的 `Q4_K_M`/`Q3_K_M`/`Q3_K_L` 会把专家摊成 `Q4_K_S`/`Q5_K`，这个 build 没有内核。
+Two hard rules for `qwen35moe` on engine 0.1.61, both measured here:
 
-坑：`serve.server` 退出不会带走 engine（24 GB RSS 留在那儿）；`/health` 在读完权重前也返回 200，要等 `"loaded": true`。
+1. the GGUF must carry the MTP/nextn tensors, otherwise the engine refuses to start (`--mtp 0` does not help);
+2. the expert tensors must use the Unsloth-UD layout (`ffn_gate_exps=Q3_K_M`, `ffn_down_exps=Q3_K_L`); llama.cpp's
+   default `Q4_K_M` / `Q3_K_M` / `Q3_K_L` spreads them over `Q4_K_S` / `Q5_K`, for which this build has no kernels.
+
+Two traps: quitting `serve.server` leaves its engine behind (a 24 GB RSS process), and `/health` answers 200
+before the weights are in - wait for `"loaded": true`.
