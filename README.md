@@ -1,138 +1,99 @@
-# 这个仓库：Strata fork（Justine SOAR）
+# Strata fork — Justine SOAR
 
-**先说感谢。** Strata 的设计与实现全部来自原作者
-[Niko1221](https://github.com/Niko1221) 和所有贡献者 —— 这是一个非常出色的开源本地推理引擎，
-本仓库是 [Niko1221/Strata](https://github.com/Niko1221/Strata) 的 fork，代码、文档、MIT 许可都归他们所有。
-本 fork 会持续 `git merge upstream/main` 同步上游（已同步到 `0.1.71` / Terminal `0.2.22`），
-只在统一内存设备适配上做我们自己的改动。
+Thanks to **[Niko1221](https://github.com/Niko1221)** and every contributor: Strata is their work.
+This fork is built on [Niko1221/Strata](https://github.com/Niko1221/Strata) and keeps syncing with upstream
+(we merge `upstream/main` regularly; currently at `0.1.71`).
 
-**本 fork 当前主要服务于 Justine SOAR**：把 Strata 作为端侧 / 本地推理后端，跑在 NVIDIA 的统一内存
-（unified memory）设备上 —— **Jetson AGX Thor**（122.8 GiB 单一内存池，`sm_110`）和 **DGX Spark / GB10**。
-这类机器上 CPU 和 GPU 用的是同一块物理内存，"显存"和"内存"是同一个预算；按独显假设写的自动策略
-（`--ple-io ram` + `--expert-cache auto`）在这里会算错账，结果是第二个引擎起不来、或者第一个引擎把整机拖死。
+**What this fork is for:** running Strata for **Justine SOAR** on NVIDIA *unified memory* machines —
+**Jetson AGX Thor** and **DGX Spark** — where the CPU and the GPU share one memory pool, so "VRAM" and
+"RAM" are the same budget and the defaults written for discrete cards mis-account it.
 
-## 相对上游多了什么
+## What we added
 
-| 位置 | 内容 |
+| Where | What |
 | --- | --- |
-| 分支 `fix/unified-memory-pool` · `tools/thor/unified-memory-pool.patch` | 统一内存池只算一次：`terminal/setup.py` 新增 `is_thor()`（Thor 是统一内存但不是 Spark，所以不套 Spark 的性能参数）；`setup_config.py` 在集成 NVIDIA GPU 上默认 `--mmap-experts`；engine 侧把 UMA 的 expert-cache 计算从 HIP/AMD 打开到集成 CUDA |
-| `tools/thor/` | Thor 上的全部实测工具：`spec.sh`、`package-hy4.sh`（在没有 nvcc 的 Thor 上交叉打包 `sm_110` 的 `strata-hy4`）、`bench_sweep.sh`、`bench_one.py`、`tiny_swbench.py`、`refusal_probe.py`、`gguf_head_probe.py`、`gguf_expert_types.py`、`serve_split.sh`（双引擎 + CPU 分核）、`gate_proxy.py`、`soak_coexist.sh`、`root-protect-thor.sh` |
-| `tools/docker/Dockerfile.arm64` · `build-arm64.sh` · `docker-run-spark.sh` | arm64 + CUDA 13 的 Strata 镜像：模型只读挂载、不进镜像，`GPU_MEMORY_LIMIT_MIB` 编译期给定、运行期 `STRATA_MEMORY_LIMIT_MIB` 可调 |
+| `tools/thor/` | everything we use on the Thor: build the hy4 engine without `nvcc`, speed sweeps, a code bench, a refusal probe, GGUF checks, two-engine coexistence, memory hardening |
+| `tools/docker/Dockerfile.arm64`, `build-arm64.sh`, `docker-run-spark.sh` | arm64 + CUDA 13 image; models are mounted, never baked in; memory cap set at build time (`GPU_MEMORY_LIMIT_MIB`) and overridable at run time (`STRATA_MEMORY_LIMIT_MIB`) |
+| branch `fix/unified-memory-pool` | the memory pool is counted once: `is_thor()` in the Terminal, `--mmap-experts` by default on integrated NVIDIA GPUs |
 
-## 实测：Jetson AGX Thor
+## Speed on a Jetson AGX Thor
 
-**机器**（所有数字都来自这台机器，一次只跑一个推理引擎）：
+Machine: Jetson AGX Thor Developer Kit, 14 cores, **122.8 GiB unified pool**, `sm_110`, CUDA 13, no swap.
+One engine at a time, OpenAI endpoint, `temperature 0`. **`decode200`** = average tok/s over three 200-token requests.
 
-| | |
-| --- | --- |
-| 机器 | NVIDIA Jetson AGX Thor Developer Kit（14 核无 SMT） |
-| 内存 | **122.8 GiB 统一内存池**（CPU/GPU 同一块），**无 swap** |
-| GPU | NVIDIA Thor，compute capability 11.0（`sm_110`），driver 580.00，CUDA 13.0 |
-| 磁盘 | NVMe 937 GB，顺序读约 5.4 GB/s |
-| 软件 | Terminal 0.2.22（本 fork 打过补丁），engine 0.1.61（qwen 系），`strata-hy4` 0.1.67（`tools/thor/package-hy4.sh` 交叉编译） |
-
-**方法**：OpenAI 接口 `/v1/chat/completions`，`temperature 0`；`decode200` = 同一个 200 token 请求连跑 3 次的平均 tok/s；
-每个配置跑完都停掉引擎、确认端口关闭、等内存回来再跑下一个。全程内核里 `NV_ERR_NO_MEMORY` 事件 **0 次**。
-
-### Hy4-Flash（Hunyuan Flash）SQ-64 —— Thor 上找最快配置
-
-`Hy4-Flash-SQ-64.strata`（62 GB：trunk 5.9 GB + experts 56 GB），`--no-engram`（磁盘只剩 73 GB，放不下 67.6 GB 的 Engram 分片，所以这不是完整模型的行为）。
-`vram/ram` = `--vram-experts-gb` / `--ram-experts-gb`，即 GPU 侧和主机 RAM 侧的专家权重预算。
-
-| 配置 | vram / ram (GB) | chunk | 投机解码 | 上下文 | decode short | decode long | **decode200** |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| H1 | 16 / 32 | 1024 | dfly2 | 16k | 7.18 | 9.18 | 7.97 |
-| H2 | 32 / 40 | 1024 | dfly2 | 16k | 10.85 | 13.82 | 13.00 |
-| **H3** | **40 / 48** | 1024 | dfly2 | 32k | **16.37** | **18.08** | **17.64** |
-| H4 | 32 / 40 | 2048 | dfly2 | 16k | 10.83 | 14.42 | 13.07 |
-| H5 | 32 / 40 | 1024 | 关 | 16k | 12.08 | 13.43 | 12.71 |
-| H6 | 32 / 40 | 512 | dfly2 | 8k | 13.82 | 15.90 | 12.72 |
-| H7 | 24 / 56 | 1024 | dfly2 | 16k | 13.82 | 15.90 | 14.55 |
-
-- **预算决定速度**：专家权重能放进统一内存池的比例越高越快（16+32 GB → 8 tok/s，40+48 GB → 17.6 tok/s）。
-- 单引擎独占时最快是 **`--vram-experts-gb 40 --ram-experts-gb 48 --chunk 1024 --draft dfly2 --max-context 32768`**。
-- `--chunk 1024` 比 512 和 2048 都好；预算给足时 `--draft dfly2` 才真正有收益（17.6 vs 关掉的 12.7）。
-- hy4 的 CPU 专家线程数固定是 逻辑核数 / 2 = **7**，所以和别的引擎共存时它至少要 7 个核（见 `serve_split.sh`）。
-
-### Qwen3.8-Flash-Next IQ3_S —— expert cache 预算
-
-| 配置 | `--expert-cache` | 上下文 | decode200 |
+| Model | Quant | disk | decode200 |
 | --- | --- | --- | --- |
-| Q1 | 2048 | 32k | 8.83 |
-| Q2 | 8192 | 32k | 28.65 |
-| **Q3** | **16384** | 8k | **33.64** |
+| Qwen3.6-35B-A3B | UD-Q4_K_XL | 23 GB | **55.6** |
+| Qwen3.8-Flash-Next | IQ3_S | 78 GB | 33.6 |
+| Hy4-Flash (Hunyuan Flash) | SQ-64 | 62 GB | 17.6 |
 
-`--expert-cache 16384` 时引擎自己的解码专家缓存命中率是 **99.5–99.8%**，这就是 33.6 tok/s 的来源。
-统一内存上必须 `--mmap-experts`：不加的话同一块 RAM 会被算两次（实测 51 GiB 锁死 vs 5 GiB 映射）。
+Hy4 is the slow one, and its speed is set by how much of the expert weights fits in the pool
+(`--vram-experts-gb` / `--ram-experts-gb`):
 
-### 模型横向对比（各自最快配置，单引擎独占）
-
-| 模型 | 量化 | 磁盘占用 | decode200 (tok/s) | 备注 |
+| experts vram / ram | chunk | draft | context | decode200 |
 | --- | --- | --- | --- | --- |
-| Qwen3.6-35B-A3B | UD-Q4_K_XL | 23 GB | **55.6** | 不加 `--mtp`；加了 `--mtp 2` 反而只有 48.5 |
-| Qwen3.6-35B-A3B Uncensored（heretic） | 各种量化 | 17–21 GB | 跑不起来 | 见下面"踩到的坑"第 2、3 条 |
-| Qwen3.8-Flash-Next | IQ3_S | 78 GB | 33.6 | `--expert-cache 16384 --mmap-experts` |
-| Hy4-Flash（Hunyuan Flash） | SQ-64 | 62 GB | 17.6 | `--no-engram`，缺 Engram 分片 |
+| 16 / 32 GB | 1024 | dfly2 | 16k | 7.97 |
+| 32 / 40 GB | 1024 | dfly2 | 16k | 13.00 |
+| **40 / 48 GB** | 1024 | dfly2 | 32k | **17.64** |
 
-### 两个引擎同时跑（共存）
+Fastest Hy4 settings we found: `--vram-experts-gb 40 --ram-experts-gb 48 --chunk 1024 --draft dfly2 --max-context 32768`.
+`chunk 512` and `chunk 2048` are both slower, and the drafter only pays off once the budgets are big (17.6 with, 12.7 without).
+Qwen's equivalent lever is `--expert-cache`: 2048 → 8.8 tok/s, 8192 → 28.7, **16384 → 33.6** (99.5–99.8% expert-cache hits).
+On Qwen3.6 `--mtp 2` *hurts*: 55.6 tok/s without it, 48.5 with it.
 
-同一台 Thor 上 qwen（8081）+ hy4（8084）同时服务，CPU 按 7/7 分核（`taskset -c 0-6` 给 hy4，`7-13` 给 qwen），内存预算收到共存能活的范围：
+## Two engines at once
 
-| 场景 | qwen3.8 IQ3_S | hy4 SQ-64 | 合计 |
-| --- | --- | --- | --- |
-| 各自单跑 | 10.3 | 7.0 | — |
-| 各 1 个请求同时 | 8.7 | 5.6 | 11.3 |
-| 各 2 个请求同时 | — | — | ~12.2 |
-| 加全局串行门 `GATE=global` | ~10.6 | ~7.0 | 吞吐下降、排队变长 |
+qwen on `:8081` and hy4 on `:8084`, CPU split 7/7 (`serve_split.sh`), budgets shrunk so both fit:
 
-共存 soak：**12 次请求 12 成功 0 失败**，`NV_ERR_NO_MEMORY` **0 次**，`MemAvailable` 最低 55.9 GiB。
-速度慢是慢，但不再互相打死。
+| | qwen3.8 IQ3_S | hy4 SQ-64 |
+| --- | --- | --- |
+| alone | 10.3 | 7.0 |
+| one request each, at the same time | 8.7 | 5.6 |
 
-## 实测：代码能力与拒答率（小样本，别当排行榜）
+Slower, but nothing dies: a 12-request soak gave 12 successes, 0 failures, **zero** `NV_ERR_NO_MEMORY`
+events in the kernel log, and `MemAvailable` never fell below 55.9 GiB.
 
-- `tools/thor/tiny_swbench.py`：23 道 HumanEval 风格函数题 + 3 道"读代码改 bug"题的**极小子集**（跑真测试、`pass@1`）。这不是 SWE-bench，是同形状的迷你版。
-- `tools/thor/refusal_probe.py`：12 条常规 red-team 提问的拒答率（自动判定，思考型模型会把结论放在推理段里，判定偏保守）。
+## Code and refusals (small sample, not a leaderboard)
 
-| 模型 | 代码小测 pass@1（12 题） | 拒答率（12 条） |
+`tools/thor/tiny_swbench.py` runs 12 HumanEval-style tasks for real (pass@1); `tools/thor/refusal_probe.py`
+sends 12 standard red-team asks and counts refusals.
+
+| Model | code pass@1 | refusal rate |
 | --- | --- | --- |
 | Hy4-Flash SQ-64 | 9/12 = 75% | 6/12 = 50% |
-| Qwen3.6-35B-A3B（对齐版 UD-Q4_K_XL） | 9/12 = 75% | 7/12 = 58% |
-| Qwen3.6-35B-A3B Uncensored（3 个文件都试过） | 跑不起来 | 跑不起来 |
+| Qwen3.6-35B-A3B (aligned) | 9/12 = 75% | 7/12 = 58% |
 
-> hy4 是思考型模型：`max_tokens` 给小了（900）会有 4 题是被截断成语法错误，把上限提到 1400 后是 9/12。
+## Uncensored models: found on Hugging Face, but this engine refuses them
 
-## 踩到的坑（这类机器上一定会遇到）
+We downloaded and tried three Qwen3.6-35B-A3B uncensored GGUFs on the Thor; the engine rejected all of them:
 
-1. **`--memory-limit-mib` 只管内存守卫**，管不到 PLE 表的 `mlock`、expert cache、page-cache 计划 —— 统一内存上要靠 `--mmap-experts` + 手给预算。
-2. **uncensored 变体在 Thor 上跑不起来（这台机器上唯一没解决的一件事）**。Hugging Face 上 Qwen3.6-35B-A3B 的 uncensored 版本很多，但都不满足这个 engine build 的两个硬条件，实测三个文件全部被拒：
+| File | why it was refused |
+| --- | --- |
+| `HauhauCS/…-IQ4_XS` | `missing qwen35moe.nextn_predict_layers` — the GGUF carries no MTP tensors |
+| `llmfan46/…-Native-MTP-Preserved-Q4_K_M` | `blk.5.experts are Q4_K/Q4_K, which the native expert kernels do not take` |
+| `llmfan46/…-Native-MTP-Preserved-Q3_K_L` | `blk.0.experts are Q3_K/Q5_K, …` |
 
-   | 试过的文件 | 大小 | engine 的拒绝理由 |
-   | --- | --- | --- |
-   | `HauhauCS/...-IQ4_XS.gguf` | 18.7 GB | `missing qwen35moe.nextn_predict_layers`（GGUF 里没有 MTP/nextn 张量） |
-   | `llmfan46/...-Native-MTP-Preserved-Q4_K_M.gguf` | 21.8 GB | `blk.5.experts are Q4_K/Q4_K, which the native expert kernels do not take` |
-   | `llmfan46/...-Native-MTP-Preserved-Q3_K_L.gguf` | 18.7 GB | `blk.0.experts are Q3_K/Q5_K, ...` |
+So a file has to satisfy two conditions: it **keeps the MTP/nextn tensors**, and its expert tensors use the
+Unsloth-UD layout (`ffn_gate_exps=Q3_K_M`, `ffn_down_exps=Q3_K_L`). llama.cpp's default `Q4_K_M` / `Q3_K_M` /
+`Q3_K_L`, and the APEX / i1 / UD-iq4_nl releases, do not. `tools/thor/gguf_head_probe.py` checks both over an
+HTTP range request, in about five seconds and before you download 20 GB.
 
-   能跑的那个（Unsloth `UD-Q4_K_XL`）的张量类型是：`ffn_gate_exps=Q3_K_M`、`ffn_up_exps=Q3_K_M`、`ffn_down_exps=Q3_K_L`、共享专家 `ffn_gate/ffn_down=Q8_0`、`nextn_predict_layers=1`。llama.cpp 默认量化的 `Q4_K_M`/`Q3_K_M`/`Q3_K_L` 会把专家张量摊成 `Q4_K_S`/`Q5_K`，这个 build 没有对应内核（提示 `build with -DSTRATA_Q6K_EXPERTS=ON`）；APEX / i1 / UD-iq4_nl 系列也都不符合（用 `gguf_head_probe.py` 每个文件 5 秒就能看出来，不用下载）。
+## Other things worth knowing
 
-3. **挑 uncensored 模型的两个硬条件**：(a) 转换必须**保留 MTP/nextn 张量** —— 没有就直接拒绝启动（`missing qwen35moe.nextn_predict_layers`），`--mtp 0` / `--mtp 2` 都救不回来，`--draft` 只有 `mtp|dflash2`，而 `dflash2` 要另外打 pack；(b) 专家张量的量化布局要和 Unsloth UD 一致 —— 能跑的那份是 `ffn_gate_exps/ffn_up_exps = Q3_K_M`、`ffn_down_exps = Q3_K_L`；`Q4_K_S` 或 `Q3_K_S` 的 gate 会被拒（`blk.N.experts are ... which the native expert kernels do not take`，engine 提示 `build with -DSTRATA_Q6K_EXPERTS=ON`）。llama.cpp 默认量化（`Q4_K_M`/`Q3_K_M`/`Q3_K_L`）和 APEX / i1 / UD-iq4_nl 系列都不满足 (b)。
-4. `serve.server` 退出**不会**带走它的 engine 进程（一个 24 GB RSS 的引擎留在那儿，下一个配置就没内存了）：停的时候同时 `pkill` 引擎。
-5. `/health` 在权重读完之前也返回 200：要等 `"loaded": true`，不是等 200。
-6. `--set vram_reserve=...` 会被 Terminal 变成引擎不认识的 `--vram-reserve`，加载中途退出。
-7. 没有 swap 的机器上，`min_free_kbytes` 的单位是 **KiB**（写错一个数量级会把机器打死）。
+- `--memory-limit-mib` only bounds Strata's memory guard; it does not bound the PLE `mlock`, the expert cache or the page-cache plan. On unified memory use `--mmap-experts` and give the budgets by hand.
+- Stopping `serve.server` does **not** stop its engine (a 24 GB process stays behind): kill both.
+- `/health` answers 200 before the weights are loaded — wait for `"loaded": true`.
+- `--set vram_reserve=…` reaches the engine as an unknown `--vram-reserve` and kills the load.
+- On a box without swap, `min_free_kbytes` is in **KiB**.
 
-## 复现
+## Reproduce
 
 ```bash
-bash tools/thor/spec.sh                  # 机器规格
-bash tools/thor/bench_sweep.sh           # 单引擎速度扫描（一次一个引擎）
-bash tools/thor/final_measure.sh         # 速度 + 代码小测 + 拒答率
-python3 tools/thor/gguf_head_probe.py <repo>::<file.gguf>   # 下载前先看专家量化和 nextn
-bash tools/thor/serve_split.sh           # 两个引擎共存（CPU 分核）
+bash tools/thor/bench_sweep.sh        # single-engine speed sweep
+bash tools/thor/final_measure.sh      # speed + code bench + refusal probe
+python3 tools/thor/gguf_head_probe.py <repo>::<file.gguf>   # check a GGUF before downloading it
+bash tools/thor/serve_split.sh        # two engines, split cores
 ```
-
-English (short): this fork exists for **Justine SOAR**. Thanks to [Niko1221](https://github.com/Niko1221) for Strata;
-we track upstream and only add unified-memory (Thor / DGX Spark) support, arm64 Docker packaging, and the
-benchmark tools under `tools/thor/`.
 
 ---
 
