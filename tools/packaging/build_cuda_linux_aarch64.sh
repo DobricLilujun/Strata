@@ -53,7 +53,7 @@ mkdir -p "$out"
 # shellcheck disable=SC2086   # recarch is a list of --arch flags on purpose
 "$py" tools/packaging/package_engine.py --src "$stage/engine" --backend cuda --version "$ver" --out "$out" $recarch \
     --min-driver nvidia=$mindriver --variant cuda13 --platform linux-aarch64 --build-id "$id" $req \
-    --include SYSTEM-LIBS.txt --include 'libstrata_kq*' --include 'licenses/*' $( [ -f "$stage/engine/strata-q4-lite" ] && echo "--include strata-q4-lite" )
+    --include SYSTEM-LIBS.txt --include 'libstrata_kq*' --include 'licenses/*'
 for d in "$out"/*/; do
   [ -f "$d/engine-component.json" ] || continue
   "$py" tools/packaging/package_engine.py --verify "$d"
