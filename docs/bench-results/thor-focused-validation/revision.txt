@@ -1,0 +1,6 @@
+focused revision: 9cd058ee9e3ab6c4f83d975fc40c608c3d61088b
+9cd058ee9 [Engine] the arm64 CUDA package carries sm_110 machine code and the driver floor a Jetson AGX Thor reports (#4559)
+11849442d aarch64 host builds: the dp4a barriers stay on AMDGPU, and quantize_act_parity's host reference must not contract (#4559)
+a1098f72f CPU pool: a core is what sysfs' sibling list says it is, so an SoC that numbers cores by cluster keeps all of them (#4559, #4578)
+base: 464a7bde8 (v0.2.44)
+2026-12-26T09:01:47+01:00
