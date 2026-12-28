@@ -106,6 +106,15 @@ This page was written on one Jetson AGX Thor Developer Kit:
 - **Not built for ARM64 at all:** the desktop app, the HIP, SYCL and CPU-only engines, and the Q2_0 and Gyro packs, whose CPU kernels are
   x86-only.
 
+**Before the install below, know what it does and does not buy you.** This is the packaging half of Thor
+support: the binary that lands on the machine carries `sm_110` machine code and stops the installer from
+refusing the driver a Thor reports. A Thor still does not serve out of the box with this alone, because two
+more pieces live in other pull requests: the provider table has to answer `tuning_for(110)` instead of
+returning `unsupported` (otherwise the engine stops at `CUDA provider configuration unavailable` - #10933,
+by @cliz5219), and Terminal has to recognise `sm_110` as supported hardware rather than fall back to CPU
+(#10947, by @irjie). Those two are this machine's remaining path to "download and run"; everything below
+assumes the engine's own CUDA path, which is what this change unblocks.
+
 ## Install with the Terminal
 
 ```sh
