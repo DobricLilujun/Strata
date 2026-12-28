@@ -106,8 +106,8 @@ engine's answer has to carry the whole measurement:
 
 `ds4_model.hpp` sizes that cache itself when asked: *"auto (the RAM the process can get less a floor, at most 48 GB;
 off below 4 GB)"*. On a Thor the auto cache would therefore be at most 48 GiB — under a quarter of the IQ1_S
-backbone — so decode reads the rest off NVMe, and this machine reads NVMe at ~3.6 GB/s (measured elsewhere in this
-tree: a 51.7 GiB load at 3634 MB/s). A Thor running IQ1_S is a storage-bandwidth measurement more than a compute
+backbone — so decode reads the rest off NVMe, and this machine reads NVMe at ~3.6 GB/s (measured on this machine:
+a 51.7 GiB weights file read at 3634 MB/s during a model load). A Thor running IQ1_S is a storage-bandwidth measurement more than a compute
 measurement, and it would be a real and interesting number, but it is not comparable to the resident-model numbers in
 the rest of this folder, and it must not be quoted next to them as if it were.
 
