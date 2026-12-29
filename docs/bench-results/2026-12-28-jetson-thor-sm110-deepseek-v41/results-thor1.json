@@ -1,0 +1,70 @@
+{
+ "info": {},
+ "rows": [
+  {
+   "context": 4096,
+   "requested_prompt": 3904,
+   "prompt_tokens": 3904,
+   "generated": 128,
+   "prompt_ms": 28409.5,
+   "decode_ms": 14635.1,
+   "prefill_tok_s": 137.4,
+   "decode_tok_s": 8.7,
+   "stop": "length",
+   "reused": 0,
+   "wall_s": 43.5
+  },
+  {
+   "context": 16384,
+   "requested_prompt": 16192,
+   "prompt_tokens": 16192,
+   "generated": 128,
+   "prompt_ms": 74791.5,
+   "decode_ms": 10054.8,
+   "prefill_tok_s": 216.5,
+   "decode_tok_s": 12.7,
+   "stop": "length",
+   "reused": 0,
+   "wall_s": 85.0
+  },
+  {
+   "context": 32768,
+   "requested_prompt": 32576,
+   "prompt_tokens": 32576,
+   "generated": 128,
+   "prompt_ms": 143022.6,
+   "decode_ms": 10197.9,
+   "prefill_tok_s": 227.8,
+   "decode_tok_s": 12.6,
+   "stop": "length",
+   "reused": 0,
+   "wall_s": 153.6
+  },
+  {
+   "context": 65536,
+   "requested_prompt": 65344,
+   "prompt_tokens": 65344,
+   "generated": 128,
+   "prompt_ms": 251344.9,
+   "decode_ms": 9929.3,
+   "prefill_tok_s": 260.0,
+   "decode_tok_s": 12.9,
+   "stop": "length",
+   "reused": 0,
+   "wall_s": 261.7
+  },
+  {
+   "context": 131072,
+   "requested_prompt": 130880,
+   "prompt_tokens": 130880,
+   "generated": 128,
+   "prompt_ms": 481054.0,
+   "decode_ms": 10111.5,
+   "prefill_tok_s": 272.1,
+   "decode_tok_s": 12.7,
+   "stop": "length",
+   "reused": 0,
+   "wall_s": 491.4
+  }
+ ]
+}

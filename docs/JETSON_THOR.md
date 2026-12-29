@@ -389,10 +389,50 @@ Qwen3.6, `repeats=1` with `reasoning_effort=no_think` for Hy4). Full tables and 
   `11.67 -> 822.80 s`), but decode holds steady at `18.2–21.9 tok/s` (`19.54 tok/s` at `209,934` tokens),
   overtaking Qwen3.6 on both TTFT and decode at 248K target.
 
+## DeepSeek-V4.1-Flash-1214 on the Thor (IQ1_S + Engram, 199.71 GiB)
+
+Strata stopped setting DeepSeek up in 0.2.13 (`docs/DEEPSEEK41.md`), and the ARM64 CUDA feed package it last shipped
+carries `sm_121` machine code only — the driver on this card refuses it (`CUDA_ERROR_NO_KERNEL_IMAGE`, census in
+`docs/bench-results/2026-12-28-jetson-thor-sm110-deepseek-v41/`). Building the same engine with `--cuda-archs 110` fixes
+that, and the 1214 set then runs on this machine with its weights far larger than its memory:
+
+```
+ds4: CUDA0 layers [0, 39] + head: weights 5.86 GB, experts 50.96 GB (7949 of 15360 in VRAM), 47814 MiB free
+ds4: 7411 routed experts on the CPU lane (47.3 GB, in place in the model's files), 12 threads
+INFO context=131072 kv=fp4 kv_resident=131072 expert_slots=7949 cpu_experts=7411
+```
+
+Measured on the second Thor (`--ssd-cache 40 --experts 6`, one conversation, every request re-reading its whole prompt
+with `STRATA_DS4_REUSE=0`, synthetic token ids):
+
+| Context | Prompt read | Decode |
+|---|---|---|
+| 4 096 | 137.4 tok/s | 8.7 tok/s |
+| 16 384 | 216.5 tok/s | 12.7 tok/s |
+| 32 768 | 227.8 tok/s | 12.6 tok/s |
+| 65 536 | 260.0 tok/s | 12.9 tok/s |
+| 131 072 | 272.1 tok/s | 12.7 tok/s |
+
+Decode starts a cold run at 2.73 tok/s (`vram_hit=0.53`, 493 MB read per checkpoint) and settles near 12.7
+(`vram_hit=0.954`, 18 MB): the engine promotes the experts the routing actually uses into VRAM. This is a
+storage-and-placement number — 199.71 GiB of weights on 122.8 GiB of memory is not resident — and it is not comparable
+with the resident-model tables above. `--experts 6` is the model card's ACTIVE_EXPERTS; the engine's default 5 is its
+own "faster mode", so a default launch measures a smaller model than the architecture.
+
+The older DeepSeek Thor rows are the family's other data point on this part: V4.1-Flash-1017 Coder IQ2_XXS (191 GB)
+at 87.6/182.7/330.0/356.4 prompt tok/s and 8.8/10.2/17.2/14.7 decode (`2026-11-05-community-jetson-thor-sm110`).
+One thing to know before starting this twice in a session: after the engine was killed, roughly 50 GB of its
+unified-memory allocations did not return to the OS on that machine (`RAM 99091/125772MB` with 2.3 GB of total process
+RSS and no GPU compute clients), and its own serving container could no longer allocate the expert cache it had used
+comfortably minutes earlier. Established sequence, not yet a diagnosis — see §5.6 of the report.
+
 ## Limits
 
-One Thor was used. Contexts, memory figures and speeds above are the machine's own, not the Spark's: the Spark's measured settings and
-DeepSeek speed lines are deliberately not claimed for the Thor (the DeepSeek fit says so on purpose). If you run a model on a Thor, a
+One Thor carried everything above except the DeepSeek-V4.1-Flash-1214 run, which ran on a second identical kit with the
+engine built on the first. Contexts, memory figures and speeds are these machines' own, not the Spark's: the Spark's
+measured settings and DeepSeek speed lines are not claimed for the Thor (the DeepSeek fit says so on purpose; the Thor's
+own DeepSeek numbers are in `docs/bench-results/2026-11-05-community-jetson-thor-sm110/` and
+`docs/bench-results/2026-12-28-jetson-thor-sm110-deepseek-v41/`). If you run a model on a Thor, a
 run in the shape of docs/COMMUNITY_BENCHMARKS.md is welcome on the issue.
 
 See also [DGX_SPARK_LINUX.md](DGX_SPARK_LINUX.md) (the other ARM64 machine) and issue #4559.
