@@ -426,6 +426,30 @@ unified-memory allocations did not return to the OS on that machine (`RAM 99091/
 RSS and no GPU compute clients), and its own serving container could no longer allocate the expert cache it had used
 comfortably minutes earlier. Established sequence, not yet a diagnosis — see §5.6 of the report.
 
+## A second identical Thor (cross-machine check)
+
+Everything above was measured on one machine. A second AGX Thor developer kit in this fleet (`sedanrobot1@10.6.32.13`,
+same L4T R38, same driver 580.00, 20 SMs, 122.8 GiB) was later reached over the same network, which makes one claim
+testable without a compiler on that machine: that the fat ARM64 CUDA package's `sm_110` machine code is real machine
+code the driver will accept, not PTX it has to JIT.
+
+`cuobjdump -xelf all` on the package's own `strata` binary (`0.1.96`, `archs: 121;110`, `ptx: true`) extracts **78
+`sm_110` + 78 `sm_121` + 4 `sm_121a` cubins**; three of the `sm_110` ones — the largest object in the binary
+(`strata.128`, 45.9 MB), `prompt_gemm`, and `decode_misc` — were copied to the second Thor and loaded through the CUDA
+driver API:
+
+```
+device 0: sm_110, 20 SMs
+strata.128.sm_110.cubin: LOADS on this device
+prompt_gemm.sm_110.cubin: LOADS on this device
+decode_misc.sm_110.cubin: LOADS on this device
+```
+
+The same probe on the official `strata-dsv41` ARM64 package's `sm_121a` cubin returns `REFUSED -> 209 no kernel image is
+available for execution on the device` there too, which is the same wall as on the first machine (`docs/JETSON_THOR.md`,
+DeepSeek section). What this does **not** cross-check: serving speeds and memory figures, which stay single-machine —
+the second Thor's memory was holding the DeepSeek run when this was done.
+
 ## Limits
 
 One Thor carried everything above except the DeepSeek-V4.1-Flash-1214 run, which ran on a second identical kit with the
