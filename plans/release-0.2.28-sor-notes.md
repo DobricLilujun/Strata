@@ -70,9 +70,9 @@ shared by CPU and GPU, driver 580.00, CUDA 13.0, L4T R38, running in `MAXN` (NVI
 configuration for this module, as opposed to the default `MINN`); one server at a time, the machine
 otherwise idle. `standard-v1`: frozen corpus, three repeats, twelve sanity checks, four slots, T=0.
 Campaign folders:
-[`2026-12-05-community-jetson-thor-sm110-0227`](docs/bench-results/2026-12-05-community-jetson-thor-sm110-0227/README.md)
+[`2026-12-05-community-jetson-thor-sm110-0227`](../docs/bench-results/2026-12-05-community-jetson-thor-sm110-0227/README.md)
 and
-[`2026-12-06-community-jetson-thor-sm110-ctx`](docs/bench-results/2026-12-06-community-jetson-thor-sm110-ctx/README.md).
+[`2026-12-06-community-jetson-thor-sm110-ctx`](../docs/bench-results/2026-12-06-community-jetson-thor-sm110-ctx/README.md).
 
 ### `standard-v1` (4 slots, T=0, medians of 3 repeats)
 
@@ -108,11 +108,11 @@ and
 
 ### Real long-prompt scaling (4K..248K target tokens, `--context 256k`, 1 slot, T=0)
 
-Measured with [`tools/thor/long_prompt_sweep.py`](tools/thor/long_prompt_sweep.py) (unique prefix per repeat,
+Measured with [`tools/thor/long_prompt_sweep.py`](../tools/thor/long_prompt_sweep.py) (unique prefix per repeat,
 `max_tokens=128`, 0 errors across all 21 cells; medians of 2 repeats for Qwen4 / Qwen3.6, 1 repeat with
 `reasoning_effort=no_think` for Hy4). Full records and figure in
-[`docs/bench-results/2026-12-07-community-jetson-thor-sm110-longprompt/`](docs/bench-results/2026-12-07-community-jetson-thor-sm110-longprompt/README.md)
-and [`docs/images/thor-long-prompt-256k.png`](docs/images/thor-long-prompt-256k.png).
+[`docs/bench-results/2026-12-07-community-jetson-thor-sm110-longprompt/`](../docs/bench-results/2026-12-07-community-jetson-thor-sm110-longprompt/README.md)
+and [`docs/images/thor-long-prompt-256k.png`](../docs/images/thor-long-prompt-256k.png).
 
 | Target | Qwen4-35B-A3B Compact (`n=2`)<br>obs tok · TTFT · Prompt · Decode | Qwen3.6-35B-A3B UD-Q4_K_XL (`n=2`)<br>obs tok · TTFT · Prompt · Decode | Hy4-Flash SQ-64 (`n=1`, `no_think`)<br>obs tok · TTFT · Prompt · Decode |
 | ---: | --- | --- | --- |
@@ -126,8 +126,8 @@ and [`docs/images/thor-long-prompt-256k.png`](docs/images/thor-long-prompt-256k.
 
 ### Acceleration A/B (drafters, `--spec`, and `STRATA_SM110_PERF=0`)
 
-Full report: [`docs/bench-results/2026-12-08-community-jetson-thor-sm110-accel/README.md`](docs/bench-results/2026-12-08-community-jetson-thor-sm110-accel/README.md)
-([decode](docs/images/thor-accel-decode.png), [long-prompt](docs/images/thor-accel-longprompt.png)).
+Full report: [`docs/bench-results/2026-12-08-community-jetson-thor-sm110-accel/README.md`](../docs/bench-results/2026-12-08-community-jetson-thor-sm110-accel/README.md)
+([decode](../docs/images/thor-accel-decode.png), [long-prompt](../docs/images/thor-accel-longprompt.png)).
 
 | Model | Recommended Thor setting | Key measured difference |
 | --- | --- | --- |

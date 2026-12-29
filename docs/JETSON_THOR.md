@@ -2,9 +2,10 @@
 
 The Jetson AGX Thor is an embedded module with a Blackwell-class GPU that NVIDIA numbers as compute capability **11.0** (`sm_110`) — a
 different part from the DGX Spark's GB10 (`sm_121`), even though both are ARM64 Linux with one shared memory. Machine code for one does
-not run on the other: CUDA keeps each card's own image, and `sm_121` code cannot run on `sm_110`. Since 0.2.10 the `linux-aarch64`
-engine package therefore carries **machine code for both** (an `sm_121` cubin, an `sm_110` cubin and `compute_110` PTX), built and checked
-on the two machines.
+not run on the other: CUDA keeps each card's own image, and `sm_121` code cannot run on `sm_110`. Upstream's `linux-aarch64` build has named
+**machine code for both** since 0.2.45 (#10933): an `sm_110` cubin and an `sm_121` cubin, with `compute_121` PTX for the architecture named
+last. The Thor runs the native `sm_110` cubin, which is the image that was missing before; the fork's older records below were built with
+`ARCHS="121;110"` and so carry `compute_110` PTX instead, and those records are left as they were measured.
 
 This page was written on one Jetson AGX Thor Developer Kit:
 
@@ -106,14 +107,14 @@ This page was written on one Jetson AGX Thor Developer Kit:
 - **Not built for ARM64 at all:** the desktop app, the HIP, SYCL and CPU-only engines, and the Q2_0 and Gyro packs, whose CPU kernels are
   x86-only.
 
-**Before the install below, know what it does and does not buy you.** This is the packaging half of Thor
-support: the binary that lands on the machine carries `sm_110` machine code and stops the installer from
-refusing the driver a Thor reports. A Thor still does not serve out of the box with this alone, because two
-more pieces live in other pull requests: the provider table has to answer `tuning_for(110)` instead of
-returning `unsupported` (otherwise the engine stops at `CUDA provider configuration unavailable` - #10933,
-by @cliz5219), and Terminal has to recognise `sm_110` as supported hardware rather than fall back to CPU
-(#10947, by @irjie). Those two are this machine's remaining path to "download and run"; everything below
-assumes the engine's own CUDA path, which is what this change unblocks.
+**Before the install below, know what is in the release you are pointing at.** Three things had to come
+together for a Thor to install and serve, and they come from three places. The packaging half is what this fork
+started: the ARM64 binary carries `sm_110` machine code beside the Spark's `sm_121` (#4559). The provider table has to
+answer `tuning_for(110)` instead of returning `unsupported`, or the engine stops at `CUDA provider configuration
+unavailable` (#10933, by @cliz5219), and the Terminal has to recognise `sm_110` as supported hardware rather than fall
+back to CPU (#10947, by @irjie) - both are upstream's since 0.2.45, so a current upstream release has all three. The
+one thing still to watch is the driver floor in the feed's manifest: upstream asks 580.65, L4T R38 reports 580.00, and
+this fork's packages declare 580.00 (open upstream as PR #12097). Everything below assumes the engine's own CUDA path.
 
 ## Install with the Terminal
 
@@ -123,8 +124,10 @@ strata launch
 ```
 
 `install.sh` maps the machine to `linux-aarch64` and names both ARM machines (DGX Spark, Jetson AGX Thor) in its note. `strata launch`
-fetches the signed `linux-aarch64` engine package; since 0.2.10 its feed entry declares `sm_121, sm_110, compute_110` and its minimum
-NVIDIA driver is 580.00 — the figure L4T R38 reports (DGX OS's Spark reports 580.65 or newer; it is the same r580 branch). The package
+fetches the signed `linux-aarch64` engine package. Check two things about the feed you point it at: whether that package's machine
+code list has `sm_110` in it (upstream's build does since 0.2.45), and what driver floor its manifest names. Upstream's is still **580.65**,
+which is what DGX OS reports — L4T R38 reports **580.00** for the same r580 branch, so an upstream package can still refuse a Thor until
+PR #12097 lands. This fork's own packages declare the floor as 580.00. The package
 needs glibc 2.39 or newer (Ubuntu 24.04, L4T R38, DGX OS 7).
 
 ## Build the engine yourself
@@ -138,9 +141,8 @@ PATH="$PWD/.venv-build/bin:/usr/local/cuda/bin:$PATH" PYTHON="$PWD/.venv-build/b
 cp -r out-spark/engine ./engine
 ```
 
-Without `ARCHS` the build asks the machine (nvidia-smi's compute capability): a Thor answers 11.0 and compiles `sm_110`, a Spark answers
-12.1 and compiles `sm_121`. `ARCHS="121;110"` makes one binary with both cards' machine code — what the release package is built with
-(`packaging/build_cuda_linux_aarch64.sh`).
+Without `ARCHS` the build makes one binary with both cards' machine code — `ARCHS="110;121"`, upstream's default since this sync — and
+that is what `packaging/build_cuda_linux_aarch64.sh` builds for the feed. For a Thor-only build, which is faster, pass `ARCHS=110`.
 
 Then start a model with `./setup.sh` (or `./setup.sh --setup ...`, see docs/SOURCE_INSTALL.md). Setup finds the Thor, counts its memory
 as unified, takes `sm_110` from the engine or compiles it, and gives it the unified-memory expert placement (`--mmap-experts`) for the
@@ -451,6 +453,26 @@ The same probe on the official `strata-dsv41` ARM64 package's `sm_121a` cubin re
 available for execution on the device` there too, which is the same wall as on the first machine (`docs/JETSON_THOR.md`,
 DeepSeek section). What this does **not** cross-check: serving speeds and memory figures, which stay single-machine —
 the second Thor's memory was holding the DeepSeek run when this was done.
+
+## Synced with upstream 0.2.45 (2026-12-29)
+
+Upstream has meanwhile taken the two pieces a Thor needed beyond packaging: the CUDA provider answers
+`tuning_for(110)` (#10933) and the Terminal recognises `sm_110` as supported hardware (#10947), so this page's earlier
+"still owed" note is closed for a release built from upstream `main` 0.2.45 or newer. Its ARM64 build also names
+`sm_110` beside `sm_121` now. This fork merged all of that in (merge `ef553cdb5`) and adopted upstream's shape wherever
+the two sides had solved the same thing differently.
+
+Two consequences worth knowing before you copy a command from this page:
+
+- The default build is `ARCHS="110;121"`, so the PTX belongs to `sm_121` and a package built from this tree declares
+  `sm_110, sm_121, compute_121`. The records below were built with `ARCHS="121;110"` and declare `compute_110` PTX
+  instead; they are left as measured, and in both shapes the Thor executes its own native `sm_110` cubin.
+- Still fork-only: the package driver floor. This fork declares **580.00** because that is what L4T R38 reports;
+  upstream still declares **580.65**, which is DGX OS's figure for the same r580 branch, so an upstream ARM64 package
+  can refuse a Thor at the installer. Open as PR #12097.
+
+What was re-checked on the merged tree, and what was not:
+[`docs/bench-results/2026-12-29-community-jetson-thor-sm110-sync45/README.md`](bench-results/2026-12-29-community-jetson-thor-sm110-sync45/README.md).
 
 ## Limits
 

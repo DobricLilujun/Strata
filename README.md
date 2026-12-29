@@ -309,9 +309,11 @@ Follow the prompts to download and start a model. [Terminal guide](docs/TERMINAL
 
 ### Jetson AGX Thor: measured on the machine
 
-The arm64 CUDA engine package carries machine code for both ARM64 machines: `sm_121` (DGX Spark) and `sm_110`
-(Jetson AGX Thor), with `compute_110` PTX, and its driver floor is the 580.00 that L4T R38 reports. (Upstream `main`
-builds the arm64 package with `sm_121` only and a 580.65 floor, which is what this change replaces.) Measured on one
+The arm64 CUDA engine package carries machine code for both ARM64 machines: `sm_110` (Jetson AGX Thor) and
+`sm_121` (DGX Spark), with `compute_121` PTX, and this fork's package floors the driver at the 580.00 that L4T R38 reports. (Upstream
+`main` names `sm_110` beside `sm_121` since 0.2.45 but still floors the package at 580.65, which L4T R38 does not report — open as
+PR #12097.) This fork is synced with upstream 0.2.45 (2026-12-29): the CUDA provider entry and the Terminal's
+hardware recognition a Thor needs are upstream's now ([sync record](docs/bench-results/2026-12-29-community-jetson-thor-sm110-sync45/README.md)). Measured on one
 Thor (122 GiB unified, driver 580.00, CUDA 13.0.48, engine built on the machine; standard protocol suite at context
 32768, four slots, NV power mode MAXN):
 
