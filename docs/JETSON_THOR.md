@@ -424,7 +424,9 @@ at 87.6/182.7/330.0/356.4 prompt tok/s and 8.8/10.2/17.2/14.7 decode (`2026-11-0
 One thing to know before starting this twice in a session: after the engine was killed, roughly 50 GB of its
 unified-memory allocations did not return to the OS on that machine (`RAM 99091/125772MB` with 2.3 GB of total process
 RSS and no GPU compute clients), and its own serving container could no longer allocate the expert cache it had used
-comfortably minutes earlier. Established sequence, not yet a diagnosis — see §5.6 of the report.
+comfortably minutes earlier, unchanged ten hours later, and reclaimed in full by one graceful reboot
+(`RAM 99099/125772MB` before, `2074/125772MB` 30 s after boot). Established sequence, not yet a diagnosis — see §5.6
+of the report.
 
 ## A second identical Thor (cross-machine check)
 

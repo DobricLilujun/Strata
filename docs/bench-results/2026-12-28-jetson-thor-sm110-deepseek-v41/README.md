@@ -268,12 +268,17 @@ cache —
 [server] error: --expert-cache 16384: only 8073 fit (16.06 GiB free, 700 MiB reserve); use a smaller value or auto
 ```
 
-before the run that number was comfortable. **This is an observation with numbers, not a diagnosis**: a driver-side
-memory pool and a leak look identical from here, and telling them apart needs root, a reboot, or the driver's own
-accounting, none of which this page had at the time of writing. What is established is the sequence — 50.96 GB of
-experts uploaded on a Tegra unified-memory device, the process killed, ~50 GB not returned, a second process unable to
-allocate what it had allocated minutes earlier — and that on a Thor, a model of this class should be started and
-stopped once per session, not repeatedly, until that is understood.
+before the run that number was comfortable. Ten hours later it was unchanged — `RAM 99120/125772MB`, total
+process RSS 2.6 GB — so this is not the kernel being slow to reclaim. A graceful `systemctl reboot` reclaimed it in
+full: the first `tegrastats` sample 30 s after boot read `RAM 2074/125772MB`, and the serving container then came back
+on its original flags (`HTTP 200`, `weights loaded, ctx=1048576`, the arithmetic smoke answering `391`).
+
+**This is an observation with numbers, not a diagnosis**: a driver-side memory pool and a leak look identical from
+here, and the reboot only proves the memory sat below the process table. What is established is the sequence — 50.96 GB
+of experts uploaded on a Tegra unified-memory device, the process killed, ~50 GB not returned for at least ten hours, a
+second process unable to allocate what it had allocated minutes earlier, all of it recoverable by one reboot — and the
+practical rule: **on a Thor, a model of this class gets started and stopped once per session, not repeatedly, unless a
+reboot is on the table.**
 
 ### 5.7 Reproduce section 5
 
