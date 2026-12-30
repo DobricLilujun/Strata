@@ -174,9 +174,14 @@ never done ("they were **not** re-baselined against unmodified `main` in this pa
   **passed**; shard 2 has 1 failure, and shard 4 has 12, all twelve of them sub-cases of one test
   (`serve/test_vision_elastic_http.py::EncoderFailureHTTP`, three endpoints x stream x retry). The OpenCC
   one and all twelve encoder sub-cases reproduce on pure upstream (`1 failed in 0.68s` and
-  `12 failed, 3 passed in 2.79s` respectively). What stays open is only the stall itself: with the step
-  run as one piece, the last ~6% never finished, and the interrupt landed inside the serve loop at
-  `terminal/serve/server.py:13186`. Sharded, the same files finish.
+  `12 failed, 3 passed in 2.79s` respectively).
+  The stall was then named rather than left open. The same file set run with `-v` stops mid-file at
+  `serve/test_vision_workdir.py`, and one case in it hangs on its own:
+  `RunningReader::test_a_picture_is_read_after_the_folder_of_a_running_reader_returns` gets no further than a
+  90 s cap on the merged tree, and **the same 90 s cap on pure upstream `233fe3b3d`** - `rc=124` both times,
+  while its two siblings in the same class finish inside 60 s. Inside the step the interrupt lands in the
+  serve loop at `terminal/serve/server.py:13186`. An upstream hang, one pytest invocation to reproduce, and
+  the reason `py-serve` does not complete here as a single step.
 
 So on the steps a Thor can actually run, the sync moved this fork from "red here" to "exactly as red as
 upstream", plus one test (`arch_defaults_test`) that upstream fixed underneath us.
@@ -254,8 +259,10 @@ command, and a chat completion afterwards returned a normal `finish_reason=lengt
 
 ## What this pass did not settle
 
-- `py-serve` as one step still does not finish here (see above); sharded it does, and its 13 failures are
-  upstream's.
+- The `py-serve` hang is reproduced but not diagnosed: `test_vision_workdir.py::RunningReader::
+  test_a_picture_is_read_after_the_folder_of_a_running_reader_returns` blocks with a child process in
+  `pipe_read` and the test process in `futex_wait_queue`. Which side of the pipe is at fault was not
+  established, and it fails the same way on unmodified upstream.
 - Windows, macOS/Metal, HIP and SYCL were not built anywhere: this machine cannot. `py-optional` and the
   four Node steps are environment gaps on this box, not results.
 - No served-model throughput was taken for the other Thor models this time: only the one model this
