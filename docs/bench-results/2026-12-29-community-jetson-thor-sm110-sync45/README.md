@@ -121,3 +121,146 @@ Everything below was run on this machine on 2026-12-29.
 | [`2026-12-06-community-jetson-thor-sm110-ctx`](../2026-12-06-community-jetson-thor-sm110-ctx/README.md) | context ladder 32K / 128K / 256K |
 | [`2026-12-08-community-jetson-thor-sm110-accel`](../2026-12-08-community-jetson-thor-sm110-accel/README.md) | drafting and speed-switch ablations |
 | [`2026-12-28-jetson-thor-sm110-deepseek-v41`](../2026-12-28-jetson-thor-sm110-deepseek-v41/README.md) | DeepSeek-V4.1-Flash-1214 IQ1_S + Engram on a second Thor: 199.71 GiB of weights on 122.8 GiB of memory, the context ladder, and the memory-that-did-not-come-back observation |
+
+---
+
+## The full `tools/check` step set, run on this machine after the sync
+
+`python tools/check --jobs 6` on the merged tree: **1 passed, 5 failed, 8 not run** (of 14 steps). That
+line would mislead on its own, so each step is written with what it actually was, and every failing set
+was replayed on a **detached worktree of unmodified upstream `233fe3b3d`** on this same machine before
+anyone called it damage. That comparison is the one this fork's own `docs/JETSON_THOR.md` had flagged as
+never done ("they were **not** re-baselined against unmodified `main` in this pass").
+
+| step | result | what it is here |
+|---|---|---|
+| `cmake-cpu` | failed | 294/301 ctest; the 7 failures are upstream's - below |
+| `cmake-metal` | not run | the Metal engine is macOS-only |
+| `cuda-compile` | not run → **passed** | first pass said "no CUDA toolkit (nvcc is not on PATH…)": a non-login shell on this machine has no CUDA bin dir. Re-run with nvcc on PATH and `STRATA_CHECK_CUDA_ARCHS=110;121`: **passed, 16m16s**. The "not run" was this session's PATH, not the tree |
+| `hip-compile` | not run | no ROCm / HIP SDK on a Tegra box |
+| `py-tests` | failed | 7431 passed, 102 skipped, 2974 subtests passed, 37 failed in 56m42s - below |
+| `py-serve` | failed | does not finish here as one step; run in four shards it is 13 failures, all upstream's - below |
+| `py-tools` | failed | 3009 passed, 53 skipped, 21 failed in 8m45s - below |
+| `py-optional` | not run | `torch` is not installed for this venv (the dflash2 / trellis tool tests need it) |
+| `host-typecheck`, `host-test`, `host-build`, `snapshot` | not run | Node.js >= 24.12 is not installed on this machine |
+| `docs` | **passed** | 7/7 |
+| `app-gate` | failed → failed, but completed | first pass hit its 900 s budget; re-run at 3× it ran to the end and reported 4 failures - below |
+
+### Every failure here is upstream's or this machine's, measured rather than assumed
+
+- **`cmake-cpu`: the same seven tests, on this machine, on pure upstream.** Merged tree: `neon_dot_cmp`,
+  `neon_dot_cmp_nonfinite`, `t32_dense_exact_test`, `attn_pre75_pipe_test`, `amd_community_test`,
+  `amd_community_test_dot_off`, `gfx12_extra_test`. Pure upstream: those seven, with the same ctest
+  numbers. The fork's pre-sync tree (`b20dd6742`) failed five, and the difference is inside upstream's own
+  history, not ours: `arch_defaults_test` was failing pre-sync and passes now, and the three AMD/RDNA
+  ones fail only in current upstream. Nothing in that list arrived with the sync. The NEON pair is the
+  ARM64 kernel finding already filed upstream; `amd_community_test*` / `gfx12_extra_test` assert
+  expectations about AMD parts on a machine that has never seen one.
+- **`py-tests`: of the 32 distinct failing ids, 29 fail identically on pure upstream.** The other three
+  (`test_bench_term_0213_qatui.py`, `test_engine_deps.py`, `test_hip_start_follows_config_card.py`, one
+  case each) each **pass on their own on the merged tree**, so they are suite-order dependent. Nothing to
+  attribute to this branch.
+- **`py-tools`: 16 distinct failing ids, and all 16 fail identically on pure upstream** - the Mac and
+  Windows tool tests (`test_setup_mac`, the `test_strata_mcp` Mac catalog, `test_check_msvc_env`, the
+  ModelScope download ones) asserting behaviour an ARM Linux box does not have.
+- **`app-gate`: 4 failures, and pure upstream prints the same four, message for message**
+  (`intel-arc-16gb / glimmer: no size could be planned…`, and "has no AMD ROCm / HIP engine in this
+  release yet" for `deepseek41`, `glimmer`, `nemochonk`). These are planner expectations about AMD and
+  Intel Arc cards, asserted for machine profiles this box does not have.
+- **`py-serve`: 13 failures, all of them upstream's; and the step's timeout is this machine's.** As one
+  step it was killed twice, at its 1800 s budget and then at 5400 s (both times with the run ~94%
+  through). `tools/check` has `--shard I/N` for machines with short job limits, and sharded the whole step
+  runs in a quarter of the time: shard 1 `922 passed, 29 skipped`, shard 3 `742 passed, 15 skipped` - both
+  **passed**; shard 2 has 1 failure, and shard 4 has 12, all twelve of them sub-cases of one test
+  (`serve/test_vision_elastic_http.py::EncoderFailureHTTP`, three endpoints x stream x retry). The OpenCC
+  one and all twelve encoder sub-cases reproduce on pure upstream (`1 failed in 0.68s` and
+  `12 failed, 3 passed in 2.79s` respectively). What stays open is only the stall itself: with the step
+  run as one piece, the last ~6% never finished, and the interrupt landed inside the serve loop at
+  `terminal/serve/server.py:13186`. Sharded, the same files finish.
+
+So on the steps a Thor can actually run, the sync moved this fork from "red here" to "exactly as red as
+upstream", plus one test (`arch_defaults_test`) that upstream fixed underneath us.
+
+## The fat arm64 CUDA package: 110 **and** 121, with the 580.00 floor
+
+`COMMIT=d83096657 PKGVER=0.2.45-sor JOBS=6 tools/packaging/build_cuda_linux_aarch64.sh` - 17m36s, exit
+0. This is the upstream shape (`ARCHS="110;121"`), not the fork's older single-card build.
+
+- `out-pkg-110-121/0.2.45-sor-linux-aarch64-cuda-cuda13/` - **1032.6 MiB, 10 files**, manifest sha256
+  `93480afb72eade5b25b3a1371421104058ba2ac08b5d45a9c0b162a0a0f21f53`.
+- `engine-component.json`: `archs: [sm_110, sm_121, compute_121]`, `min_driver.nvidia: "580.00"`,
+  `build_id: release-0.2.45-sor-cuda13-13.0-aarch64-d83096657979`. The driver floor is the one thing still
+  fork-only: upstream's arm64 packages name 580.65, which Jetson L4T R38 does not report, so this is the
+  one a Thor can install - the thing PR #12097 asks for.
+- `BUILD.json`: `archs 110;121`, `ptx true`, `cuda 13.0`, `portable true`, `vision_archs 110;121`.
+- `cuobjdump --list-elf strata`: **106 `sm_110` cubins and 114 `sm_121` cubins**; `--list-ptx strata`:
+  109 PTX modules, all `sm_121` (what the manifest calls `compute_121`); `strata-vision` one cubin of each
+  and one PTX. So the Thor half is native cubin, as the docs say - there is no `sm_110` PTX in the fat
+  package, and Thor does not need one. The single-architecture `ARCHS=110` build used for the test runs
+  above: 106 cubins, 106 `sm_110` PTX modules.
+- All 9 manifest files re-hashed here: **0 with a wrong sha256, 0 with a wrong byte count**. The build's
+  own closure check passed: "every imported library is bundled or belongs to the OS / GPU driver".
+- Symbols kept outside the package: `symbols/strata-engine-0.2.45-sor-linux-aarch64-cuda-cuda13/`
+  (`strata.debug` 201.2 MiB, build-id `47532f1c14a3cfba895720ce1c744ed7c7c52bdf`; `strata-vision.debug`
+  5.1 MiB).
+
+Nothing was signed, uploaded, or pushed to a feed: this is the build and its verification.
+
+## Serving throughput, re-measured on the engine this sync produced
+
+The 2026-12-08 acceleration campaign could not serve `qwen3.8-flash-next-iq3_s` on the released engines at
+all - `A:iq_rel`, `B:iq_off` and `B:iq_mtp4` are `engine_did_not_start` in that record's `manifest.json`,
+which is why only one IQ3_S standard-v1 row exists there. On the engine built from the synced tree
+(`strata 0.1.97`, `ARCHS=110`) the same model, the same launch config and the same engine arguments start
+and serve: healthy after 25 s (`iq_off`) and 25 s / 20 s (`iq_df2`).
+
+The measurement reuses that campaign's own driver (`tools/thor/accel_campaign.py`) and changes exactly one
+field - the launch config's `exe`, pointed at `out-sync45/engine/strata` - so the two records differ only
+by the engine that produced them. `tools/thor/recheck_sync45.py` is that override plus a manifest entry;
+it is committed here so the numbers can be re-made.
+
+`serving-smoke`, context 32768, 4 slots, 4-way concurrency:
+
+| arm | serial output | serial p95 TTFT | mixed output | mixed p95 TTFT |
+|---|---|---|---|---|
+| `iq_off` (`--spec 2`, no drafter) | 31.04 tok/s | 0.184 s | **38.03 tok/s** | 1.806 s |
+| `iq_df2` (dflash2) | **38.88 tok/s** | 0.186 s | 35.35 tok/s | 1.896 s |
+
+Drafting is worth +25% on single-stream decode and is not worth it at four-way concurrency - the drafter
+spends the same slot budget the requests need. Same shape the December campaign found, now on the current
+engine.
+
+`standard-v1` (custom track), `prompt_tps` median of 3 at concurrency 1:
+
+| cell | 2026-12-08 `iq_df2` (released 0.1.61 engine) | today `iq_df2` (0.1.97 synced) | today `iq_off` |
+|---|---|---|---|
+| `short` | 94.4 | 112.5 | 144.0 |
+| `prompt-4k` | 894.6 | 1022.3 | 1082.3 |
+| `prompt-16k` | 1122.1 | 1230.4 | 1246.6 |
+
+Prefill on the current engine sits 10-20% above the December record for the same model and settings.
+
+Two things that table does not claim. The bench exits **6**, not 0: `standard-v1` on this tree refuses to
+certify the run - "Why this is not a complete standard result: - no model file could be hashed" - because
+the launch config names a pack plus two GGUF shards rather than one hashable model file. The numbers are
+written out in full (`arms/*-std/results.json`) and are comparable with the December row for that reason;
+they are not a standard result and the harness will not let them be called one. And `iq_off` being ahead
+of `iq_df2` on prefill is not a claim about drafting: prefill does not use the drafter, and the two rows
+are separate server lifetimes.
+
+Memory: the driver's own `free_gib_before` reads 73.5 then 101.3 GiB for `iq_off`, 95.9 then 100.1 GiB for
+`iq_df2`. The basalt service was stopped for this and put back: HTTP 200 fifteen seconds after the restart
+command, and a chat completion afterwards returned a normal `finish_reason=length` with usage and timings.
+
+## What this pass did not settle
+
+- `py-serve` as one step still does not finish here (see above); sharded it does, and its 13 failures are
+  upstream's.
+- Windows, macOS/Metal, HIP and SYCL were not built anywhere: this machine cannot. `py-optional` and the
+  four Node steps are environment gaps on this box, not results.
+- No served-model throughput was taken for the other Thor models this time: only the one model this
+  machine had on disk and could load while everything else was rebuilt.
+- After the raw-artifact commit, `tools/check --only docs` went red on the pushed branch: the generated
+  `docs/bench-results/README.md` index was stale against the newly committed run folders. Fixed by the
+  regeneration in this commit - a reminder that adding folders under `docs/bench-results/` is only
+  finished once `tools/bench_results_index.py` has been run.

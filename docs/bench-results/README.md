@@ -4,7 +4,7 @@ Raw results and short reports from measurement runs, one folder per run, named b
 the Strata version, hardware and method of its own day, and none is a statement about a later release. Current numbers are in the
 [docs](../README.md) and the [README](../../README.md); how to measure is in [BENCHMARK_PROTOCOL.md](../BENCHMARK_PROTOCOL.md).
 
-This page is built by `python tools/bench_results_index.py` (`--check` fails when a folder is missing from it). 192 folders and 3 loose files, 3321 files in all.
+This page is built by `python tools/bench_results_index.py` (`--check` fails when a folder is missing from it). 192 folders and 3 loose files, 3350 files in all.
 
 
 ## 2026-09
@@ -216,7 +216,7 @@ This page is built by `python tools/bench_results_index.py` (`--check` fails whe
 | [2026-12-08-community-jetson-thor-sm110-accel](2026-12-08-community-jetson-thor-sm110-accel/) | Jetson AGX Thor (sm_110) — Acceleration A/B Campaign (2026-12-08) | 186 |
 | [2026-12-16-rdna23-rx-6900-xt](2026-12-16-rdna23-rx-6900-xt/) | STRATA_RDNA23=1 on two RX 6900 XT (gfx1030), 2026-12-16 | 2 |
 | [2026-12-28-jetson-thor-sm110-deepseek-v41](2026-12-28-jetson-thor-sm110-deepseek-v41/) | DeepSeek-V4.1-Flash-1214 (GSQ-RCO) on a Jetson AGX Thor — what we actually measured | 4 |
-| [2026-12-29-community-jetson-thor-sm110-sync45](2026-12-29-community-jetson-thor-sm110-sync45/) | Syncing the Thor fork with upstream 0.2.45 — what changed here, and what was re-checked | 1 |
+| [2026-12-29-community-jetson-thor-sm110-sync45](2026-12-29-community-jetson-thor-sm110-sync45/) | Syncing the Thor fork with upstream 0.2.45 — what changed here, and what was re-checked | 30 |
 
 ## undated
 
