@@ -1,0 +1,1 @@
+tools/thor/validate_0229.sh: line 33: cuobjdump: command not found

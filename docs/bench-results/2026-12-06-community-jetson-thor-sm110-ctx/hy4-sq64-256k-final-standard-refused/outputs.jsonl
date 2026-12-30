@@ -1,0 +1,22 @@
+{"request_id": "warmup", "phase": "warmup", "case_id": "warmup", "request": {"stream": true, "stream_options": {"include_usage": true}, "max_tokens": 128, "seed": 1, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0, "repetition_penalty": 1.0, "reasoning_effort": "xhigh", "reasoning_budget_tokens": 0, "chat_template_kwargs": {"enable_thinking": true, "preserve_thinking": true}}, "messages": [{"role": "user", "content": "[case warmup]\nExplain how a hash table finds a value, including collisions and one small example."}], "tools": null, "final_answer": "", "reasoning": "", "tool_calls": [], "finish_reason": null, "usage": null, "timings": null, "error": {"kind": "http_400", "message": "{\"error\": {\"type\": \"invalid_request_error\", \"message\": \"reasoning_effort error : max, should be no_think/high\"}}"}, "http_status": 400, "dispatch_offset_s": 0.0, "end_offset_s": 0.003406, "first_delta": null, "first_answer_offset_s": null, "client_events": []}
+{"request_id": "performance-short-r1", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-prompt-4k-r1", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-prompt-16k-r1", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-short-r2", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-prompt-4k-r2", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-prompt-16k-r2", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-short-r3", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-prompt-4k-r3", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "performance-prompt-16k-r3", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-I1", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-I2", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-I3", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-I4", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-R1", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-R2", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-R3", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-R4", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-T1", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-T2", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-T3", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}
+{"request_id": "sanity-T4", "skipped": "the warm-up request failed (http_400); the measured stages were not run"}

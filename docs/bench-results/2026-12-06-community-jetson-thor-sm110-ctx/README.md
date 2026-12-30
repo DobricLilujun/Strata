@@ -278,3 +278,24 @@ Which engine build a component carries (the check behind the Qwen3.6 section):
 ```sh
 nm -C ~/rel-comp/engine/*/strata | grep -cE 'credit_reclaimable|q36_mem_info|mem_available_bytes'
 ```
+
+## Raw artifacts in this folder that the tables above do not name
+
+These are the runs that were *not* the quoted cell: the smoke pass before each real run, the
+attempt the harness refused before it produced a number, and the paired arm kept for contrast. They
+are kept unedited so a quoted number can be traced to the exact run that produced it.
+
+- `hy4-sq64-128k-final-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 22:30, ctx=131072, cells=0
+- `hy4-sq64-128k-final-standard-refused/` — 1 file(s): outputs.jsonl  |  suite=?, when=?, cells=0
+- `hy4-sq64-128k-rel/` — 1 file(s): outputs.jsonl  |  suite=?, when=?, cells=0
+- `hy4-sq64-256k-final-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 22:31, ctx=262144, cells=0
+- `hy4-sq64-256k-final-standard-refused/` — 1 file(s): outputs.jsonl  |  suite=?, when=?, cells=0
+- `hy4-sq64-32k-final-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 22:29, ctx=32768, cells=0
+- `hy4-sq64-32k-final-standard-refused/` — 1 file(s): outputs.jsonl  |  suite=?, when=?, cells=0
+- `hy4-sq64-32k-rel/` — 1 file(s): outputs.jsonl  |  suite=?, when=?, cells=0
+- `inkling-sq20-128k-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 18:51, ctx=131072, cells=0
+- `inkling-sq20-256k-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 18:57, ctx=262144, cells=0
+- `q4-balanced-128k-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 18:30, ctx=131072, cells=0
+- `q4-balanced-256k-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 18:35, ctx=262144, cells=0
+- `q4-ultra-128k-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 18:40, ctx=131072, cells=0
+- `q4-ultra-256k-smoke/` — 1 file(s): progress.json  |  suite=serving-smoke, when=2026-12-06 18:45, ctx=262144, cells=0

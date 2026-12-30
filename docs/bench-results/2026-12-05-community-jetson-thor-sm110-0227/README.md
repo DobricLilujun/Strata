@@ -306,3 +306,11 @@ Every table above is built from the bench tool's own JSON. What is kept per arm:
 
 So the pair-of-rounds evidence is complete and the exploratory single runs are summaries; a re-run of the latter is
 reproduced by the commands in the sections above rather than by their raw per-request records.
+
+## Raw artifacts in this folder that the tables above do not name
+
+These are the runs that were *not* the quoted cell: the smoke pass before each real run, the
+attempt the harness refused before it produced a number, and the paired arm kept for contrast. They
+are kept unedited so a quoted number can be traced to the exact run that produced it.
+
+- `tests-v0.2.29/` — 6 file(s): DONE, cuobjdump-fat-elf.txt, cuobjdump-fat-ptx.txt, cuobjdump-fat-summary.txt, revision.txt …  |  内容=.txt,DONE

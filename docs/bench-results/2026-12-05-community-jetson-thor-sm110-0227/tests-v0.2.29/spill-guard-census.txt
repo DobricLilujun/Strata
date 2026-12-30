@@ -1,0 +1,2 @@
+check_cuda_spills: cuobjdump not found (put the CUDA toolkit's terminal/bin/ on PATH, or pass --cuobjdump)
+exit=77

@@ -111,3 +111,24 @@ Measured with `tools/thor/accel_longprompt.py` (unique salt per prompt, `max_tok
 | `iq_df2` | qwen3.8-flash-next-iq3_s (`0.1.61`) | DFlash 2 (`--spec 6 --draft-conf 0.35`) | 28,562 | 24.9 | 1,145 | 29.1 |
 | `iq_df2` | qwen3.8-flash-next-iq3_s (`0.1.61`) | DFlash 2 (`--spec 6 --draft-conf 0.35`) | 95,796 | 83.3 | 1,150 | 29.0 |
 | `iq_mtp4` | qwen3.8-flash-next-iq3_s (`0.1.61`) | MTP `--spec 4` | not run (`engine_did_not_start`) | - | - | - |
+
+## Raw artifacts in this folder that the tables above do not name
+
+These are the runs that were *not* the quoted cell: the smoke pass before each real run, the
+attempt the harness refused before it produced a number, and the paired arm kept for contrast. They
+are kept unedited so a quoted number can be traced to the exact run that produced it.
+
+- `arms/ink_df2-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/ink_off-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/iq_df2-std/` — 3 file(s): config.json, outputs.jsonl, results.json  |  suite=?, when=?, cells=0
+- `arms/iq_df2-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/q36_mtp2-std/` — 3 file(s): config.json, outputs.jsonl, results.json  |  suite=?, when=?, cells=0
+- `arms/q36_mtp2-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/q36_off-std/` — 3 file(s): config.json, outputs.jsonl, results.json  |  suite=?, when=?, cells=0
+- `arms/q36_off-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/q4_mtp2-std/` — 3 file(s): config.json, outputs.jsonl, results.json  |  suite=?, when=?, cells=0
+- `arms/q4_mtp2-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/q4_mtp4-std/` — 3 file(s): config.json, outputs.jsonl, results.json  |  suite=?, when=?, cells=0
+- `arms/q4_mtp4-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
+- `arms/q4_spec0-std/` — 3 file(s): config.json, outputs.jsonl, results.json  |  suite=?, when=?, cells=0
+- `arms/q4_spec0-std/provenance/` — 3 file(s): chat_template.jinja, corpus-build.json, corpus-manifest.sha256  |  内容=.jinja,.json,.sha256
