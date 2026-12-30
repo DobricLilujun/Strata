@@ -81,6 +81,9 @@ Everything below was run on this machine on 2026-12-29.
 - `python tools/check --only docs` — **7 passed** after fixing the `plans/` links (they resolved from the wrong folder)
   and regenerating `docs/bench-results/README.md` (`python tools/bench_results_index.py`), which is what now lists this folder.
 - `python tools/check_no_ggml.py --sources` — **0 problems**.
+- The files the merge actually touched on the Terminal side, run one by one — `test_feed_models`, `test_fix2_tui_0216`,
+  `test_fix3_0212`, `test_fixapp_0217_stale_runtime`, `test_backend_mixed_pc`, `test_bench_stop`, `test_drafting_file_fit`,
+  `test_drafting_slot_default`, `test_engine_library` — **all pass except one case** (below).
 
 **Failed:**
 
@@ -88,6 +91,11 @@ Everything below was run on this machine on 2026-12-29.
   `plans/release-0.2.28-sor-notes.md` carried links that resolve from `docs/` rather than from `plans/`, and the bench
   index did not list the folders the fork added. Both fixed in the alignment commit; the failure is recorded because it
   was real and it came in with the fork's own earlier commits, not with the sync.
+- `terminal/tests/terminal/test_drafting_slot_default.py::TheStart::test_the_ways_back` — fails on the merged tree
+  (`('off', 'drafting is off; dropped --mtp, --spec-min-p')` where the test wants `('off', '')`), and fails
+  **identically on a detached worktree of pure upstream `233fe3b3d`** on this machine, while passing on the fork's
+  pre-sync `b20dd6742` (which carries the older version of that test). It is upstream's own red here, not damage from
+  the sync, and it is left failing rather than patched: the test and the code that disagrees with it are both upstream's.
 
 **Not run:**
 
@@ -95,6 +103,10 @@ Everything below was run on this machine on 2026-12-29.
   Thor speed tables are all from earlier revisions, listed below. This sync claims no new tok/s.
 - `ARCHS="110;121"` (the release shape) and the full `tools/packaging/build_cuda_linux_aarch64.sh` feed package — the
   validation build was `ARCHS=110`, so the fat package's `BUILD.json` is not re-recorded here.
+- The full `py-tests` step end to end: a background `pytest terminal/tests` pass was started and reached ~27%, but it
+  includes `terminal/tests/snapshot`, which `py-tests` ignores and which needs **Node 24** (this machine has no
+  `node`) — that group is where most of its failures were, and it is a separate step upstream runs itself. The
+  targeted files above are what is claimed here.
 - The full `python tools/check` step set (host typecheck/test/build, cmake-cpu, cuda-compile, hip-compile), HIP / SYCL /
   Metal builds and hardware, and the public quality suites (`quant_quality.py run`, `force_check.py gate`) — no model
   math, kernels, quantization or sampling changed in this sync; the touched code is build/packaging, docs, and the
